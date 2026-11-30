@@ -20,6 +20,8 @@ CGameServer::~CGameServer()
 
     DeleteCriticalSection(&m_seatLock);
     DeleteCriticalSection(&m_inputLock);
+    CloseHandle(m_startEvent);
+
 }
 
 bool CGameServer::Start()
@@ -27,10 +29,14 @@ bool CGameServer::Start()
     InitializeCriticalSection(&m_seatLock);
     InitializeCriticalSection(&m_inputLock);
 
+   
+
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         InitializeCriticalSection(&m_seats[i].sendLock);
     }
+
+    m_startEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
 
     WSADATA wsaData;
 
@@ -171,6 +177,11 @@ void CGameServer::TcpCommLoop(SOCKET sock)
             SetReady(playerId);
             printf("%d번 준비\n", playerId);
             SendLobbyStateToAll();
+
+            if (TryStartGame())
+            {
+                SetEvent(m_startEvent);
+            }
         }
     }
 

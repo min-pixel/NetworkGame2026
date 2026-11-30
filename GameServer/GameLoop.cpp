@@ -213,10 +213,7 @@ PlayerInput CGameLoop::ToPlayerInput(const CS_Input& input)
 
 void CGameLoop::Run()
 {
-    while (!m_server->TryStartGame())
-    {
-        Sleep(1000);
-    }
+    WaitForSingleObject(m_server->GetStartEvent(), INFINITE);
 
     if (!PrepareGame())
     {

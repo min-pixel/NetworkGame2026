@@ -54,6 +54,8 @@ public:
     void SetReady(uint8_t playerId);
     void SendLobbyStateToAll();
 
+    HANDLE GetStartEvent() const { return m_startEvent; }
+
 private:
     SOCKET m_listenSock = INVALID_SOCKET;
     SOCKET m_udpSock = INVALID_SOCKET;
@@ -68,5 +70,7 @@ private:
 
     CGameLoop m_gameLoop{ this };
     HANDLE m_gameLoopThread = NULL;
+
+    HANDLE m_startEvent = NULL;
 
 };
