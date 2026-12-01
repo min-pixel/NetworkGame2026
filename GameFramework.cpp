@@ -280,7 +280,7 @@ void CGameFramework::ProcessNetEvents()
                     currentSceneType == ESceneType::MapSelect) &&
                 events[i].gameStart.mapNumber >= 1 &&
                 events[i].gameStart.mapNumber <= 3 &&
-                events[i].gameStart.playerCount >= 2 &&
+                events[i].gameStart.playerCount >= MIN_PLAYERS_TO_START &&
                 events[i].gameStart.playerCount <= MAX_PLAYERS)
             {
                 m_gameStart = events[i].gameStart;
