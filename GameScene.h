@@ -136,6 +136,8 @@ private:
     // 아래 Player 포인터들은 모두 gameWorld가 소유한 객체를 가리키는 비소유 포인터 (delete 금지)
     CPlayer* localPlayer = nullptr;
     std::array<CPlayer*, 4> m_playerById = {};
+    std::array<bool, 4> playerDeathHandled = {};
+    std::vector<bool> enemyDeathHandled;
     uint32_t lastPlayerStateTick = 0;
     bool hasPlayerStateTick = false;
     uint32_t lastEnemyStateTick = 0;
