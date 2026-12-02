@@ -213,25 +213,33 @@ PlayerInput CGameLoop::ToPlayerInput(const CS_Input& input)
 
 void CGameLoop::Run()
 {
-    WaitForSingleObject(m_server->GetStartEvent(), INFINITE);
-
-    if (!PrepareGame())
-    {
-        return;
-    }
 
     while (true)
     {
-        WaitNextTick();
-         RunTick();
 
-        uint8_t winnerId = INVALID_PLAYER_ID;
+        WaitForSingleObject(m_server->GetStartEvent(), INFINITE);
 
-        if (IsGameOver(winnerId))
+        if (!PrepareGame())
         {
-            SendResult(winnerId);
-            break;
+            return;
         }
+
+        while (true)
+        {
+            WaitNextTick();
+            RunTick();
+
+            uint8_t winnerId = INVALID_PLAYER_ID;
+
+            if (IsGameOver(winnerId))
+            {
+                SendResult(winnerId);
+                break;
+            }
+        }
+
+        ReturnToLobby();
+
     }
 }
 
@@ -446,4 +454,23 @@ void CGameLoop::SendResult(uint8_t winnerId)
     m_server->SendToAll((const char*)&packet, sizeof(packet));
 
     printf("게임 결과 전송 (승자 %d)\n", winnerId);
+}
+
+
+void CGameLoop::ReturnToLobby()
+{
+    m_world.Clear();
+
+    delete m_map;
+    m_map = nullptr;
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        m_playerById[i] = nullptr;
+    }
+
+    m_server->ResetLobby();
+    m_server->SendLobbyStateToAll();
+
+    printf("로비 복귀\n");
 }

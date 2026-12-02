@@ -56,6 +56,8 @@ public:
 
     HANDLE GetStartEvent() const { return m_startEvent; }
 
+    void ResetLobby();
+
 private:
     SOCKET m_listenSock = INVALID_SOCKET;
     SOCKET m_udpSock = INVALID_SOCKET;

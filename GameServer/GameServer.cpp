@@ -416,3 +416,17 @@ void CGameServer::SendLobbyStateToAll()
 
     SendToAll((const char*)&packet, sizeof(packet));
 }
+
+void CGameServer::ResetLobby()
+{
+    EnterCriticalSection(&m_seatLock);
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        m_seats[i].ready = false;
+    }
+
+    m_inGame = false;
+
+    LeaveCriticalSection(&m_seatLock);
+}
