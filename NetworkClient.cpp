@@ -62,6 +62,7 @@ void CNetworkClient::Disconnect()
 
     EnterCriticalSection(&m_stateCs);
     m_latestStates = {};
+    m_acceptGameStates = false;
     for (int i = 0; i < 3; ++i)
     {
         m_lastTick[i] = 0;
@@ -71,7 +72,10 @@ void CNetworkClient::Disconnect()
 
     m_serverUdpAddr = {};
     m_inputSequence = 0;
+    m_shieldPressCount = 0;
+    m_lastSceneShieldCount = 0;
     m_myPlayerId = INVALID_PLAYER_ID;
+    m_connectionLost.store(false);
 
     if (m_wsaStarted)
     {
@@ -88,6 +92,14 @@ bool CNetworkClient::Connect(const char* serverIp)
     {
         return false;
     }
+
+    if (serverIp == nullptr || serverIp[0] == '\0')
+    {
+        return false;
+    }
+
+    m_serverIp = serverIp;
+    m_connectionLost.store(false);
 
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0)
     {
@@ -169,6 +181,7 @@ bool CNetworkClient::StartReceive()
         return false;
     }
 
+    m_connectionLost.store(false);
     m_stopRequested.store(false);
 
     m_udpThread = CreateThread(
@@ -245,7 +258,8 @@ void CNetworkClient::UdpRecvLoop()
         if (received == SOCKET_ERROR)
         {
             int error = WSAGetLastError();
-            if (error == WSAETIMEDOUT || error == WSAEMSGSIZE)
+            if (error == WSAETIMEDOUT || error == WSAEMSGSIZE ||
+                error == WSAECONNRESET)
             {
                 continue;
             }
@@ -296,11 +310,9 @@ void CNetworkClient::UdpRecvLoop()
 
             EnterCriticalSection(&m_stateCs);
 
-            if (!m_hasTick[0] || states.tick > m_lastTick[0])
+            if (AcceptStateTick(0, states.tick) && m_acceptGameStates)
             {
                 m_latestStates.playerStates = states;
-                m_lastTick[0] = states.tick;
-                m_hasTick[0] = true;
             }
 
             LeaveCriticalSection(&m_stateCs);
@@ -330,11 +342,9 @@ void CNetworkClient::UdpRecvLoop()
 
             EnterCriticalSection(&m_stateCs);
 
-            if (!m_hasTick[1] || states.tick > m_lastTick[1])
+            if (AcceptStateTick(1, states.tick) && m_acceptGameStates)
             {
                 m_latestStates.enemyStates = states;
-                m_lastTick[1] = states.tick;
-                m_hasTick[1] = true;
             }
 
             LeaveCriticalSection(&m_stateCs);
@@ -364,16 +374,16 @@ void CNetworkClient::UdpRecvLoop()
 
             EnterCriticalSection(&m_stateCs);
 
-            if (!m_hasTick[2] || states.tick > m_lastTick[2])
+            if (AcceptStateTick(2, states.tick) && m_acceptGameStates)
             {
                 m_latestStates.bulletStates = states;
-                m_lastTick[2] = states.tick;
-                m_hasTick[2] = true;
             }
 
             LeaveCriticalSection(&m_stateCs);
         }
     }
+
+    MarkConnectionLost();
 }
 
 void CNetworkClient::TcpRecvLoop()
@@ -423,6 +433,52 @@ void CNetworkClient::TcpRecvLoop()
         m_eventQueue.push(event);
         LeaveCriticalSection(&m_eventCs);
     }
+
+    MarkConnectionLost();
+}
+
+void CNetworkClient::MarkConnectionLost()
+{
+    if (!m_stopRequested.exchange(true))
+    {
+        m_connectionLost.store(true);
+        OutputDebugStringA("[CLIENT] Connection lost\n");
+    }
+}
+
+bool CNetworkClient::HasConnectionLost() const
+{
+    return m_connectionLost.load();
+}
+
+bool CNetworkClient::CanReconnect() const
+{
+    return m_tcpSock == INVALID_SOCKET && !m_wsaStarted &&
+        m_tcpThread == NULL && m_udpThread == NULL;
+}
+
+bool CNetworkClient::Reconnect()
+{
+    if (!CanReconnect() || m_serverIp.empty())
+    {
+        return false;
+    }
+
+    std::string serverIp = m_serverIp;
+    return Connect(serverIp.c_str()) && StartReceive();
+}
+
+bool CNetworkClient::AcceptStateTick(int index, uint32_t tick)
+{
+    uint32_t elapsed = tick - m_lastTick[index];
+    if (m_hasTick[index] && (elapsed == 0 || elapsed >= 0x80000000u))
+    {
+        return false;
+    }
+
+    m_lastTick[index] = tick;
+    m_hasTick[index] = true;
+    return true;
 }
 
 void CNetworkClient::PopEvents(std::vector<NetEvent>& events)
@@ -450,8 +506,19 @@ void CNetworkClient::CopyLatestStates(LatestStates& states)
 void CNetworkClient::ClearLatestStates()
 {
     EnterCriticalSection(&m_stateCs);
+    m_acceptGameStates = false;
     m_latestStates = {};
     LeaveCriticalSection(&m_stateCs);
+}
+
+void CNetworkClient::BeginGameStates()
+{
+    EnterCriticalSection(&m_stateCs);
+    m_latestStates = {};
+    m_acceptGameStates = true;
+    LeaveCriticalSection(&m_stateCs);
+
+    m_lastSceneShieldCount = 0;
 }
 
 bool CNetworkClient::SendReady()
@@ -466,7 +533,14 @@ bool CNetworkClient::SendReady()
     packet.header.size = sizeof(packet);
     packet.header.type = (uint8_t)EPacketType::CS_Ready;
 
-    return SendAll(m_tcpSock, (const char*)&packet, sizeof(packet));
+    if (!SendAll(m_tcpSock, (const char*)&packet, sizeof(packet)))
+    {
+        MarkConnectionLost();
+        return false;
+    }
+
+    OutputDebugStringA("[CLIENT] CS_Ready sent\n");
+    return true;
 }
 
 void CNetworkClient::SetMyPlayerId(uint8_t playerId)
@@ -504,7 +578,10 @@ void CNetworkClient::SendInput(int8_t moveForward, int8_t moveRight,
     packet.moveRight = moveRight;
     packet.cameraYaw = cameraYaw;
     packet.fire = fire;
-    packet.shieldPressCount = shieldPressCount;
+    m_shieldPressCount = (uint8_t)(m_shieldPressCount +
+        (uint8_t)(shieldPressCount - m_lastSceneShieldCount));
+    m_lastSceneShieldCount = shieldPressCount;
+    packet.shieldPressCount = m_shieldPressCount;
 
     sendto(
         m_udpSock,

@@ -186,7 +186,7 @@ bool CMapSelectScene::OnProcessingMouseMessage(HWND hWnd, UINT message, WPARAM w
             {
                 readySent = true;
                 UpdateReadyButtonColor();
-                OutputDebugStringA("[CLIENT] CS_Ready sent\n");
+                OutputDebugStringA("[CLIENT] Waiting for READY confirmation\n");
             }
 
             return true;
@@ -311,9 +311,15 @@ void CMapSelectScene::UpdateReadyButtonColor()
         return;
     }
 
-    XMFLOAT4 color = readySent
-        ? XMFLOAT4(0.2f, 0.9f, 0.3f, 1.0f)
-        : XMFLOAT4(0.3f, 0.8f, 1.0f, 1.0f);
+    XMFLOAT4 color = XMFLOAT4(0.3f, 0.8f, 1.0f, 1.0f);
+    if (readyConfirmed)
+    {
+        color = XMFLOAT4(0.2f, 0.9f, 0.3f, 1.0f);
+    }
+    else if (readySent)
+    {
+        color = XMFLOAT4(1.0f, 0.7f, 0.1f, 1.0f);
+    }
 
     for (CGameObject* block : numberOne->GetChildren())
     {

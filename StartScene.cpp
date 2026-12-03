@@ -113,7 +113,18 @@ bool CStartScene::OnProcessingMouseMessage(HWND hWnd, UINT message, WPARAM wPara
 
         if (PickStartText(mouseX, mouseY))
         {
-            StartExplosion();
+            if (networkClient != nullptr && networkClient->CanReconnect())
+            {
+                if (!networkClient->Reconnect())
+                {
+                    MessageBoxW(hWnd, L"서버에 연결할 수 없습니다. 서버 실행 상태와 IP를 확인한 후 다시 시도하세요.",
+                        L"접속 실패", MB_OK);
+                }
+                else
+                {
+                    OutputDebugStringA("[CLIENT] Reconnect requested\n");
+                }
+            }
             return true;
         }
     }
@@ -650,6 +661,11 @@ void CStartScene::ReleaseExplosionBlocks()
     explosionBlocks.clear();
 }
 
+void CStartScene::SetNetworkClient(CNetworkClient* client)
+{
+    networkClient = client;
+}
+
 void CStartScene::OnNetEvent(const NetEvent& event)
 {
     if (event.type != EPacketType::SC_ConnectResult)
@@ -665,14 +681,14 @@ void CStartScene::OnNetEvent(const NetEvent& event)
 
     if (event.connectResult.rejectReason == (uint8_t)ERejectReason::ServerFull)
     {
-        MessageBoxA(NULL, "서버에 빈 자리가 없습니다.", "접속 거절", MB_OK);
+        MessageBoxW(NULL, L"서버에 빈 자리가 없습니다. 시작 화면에서 다시 접속하세요.", L"접속 거절", MB_OK);
     }
     else if (event.connectResult.rejectReason == (uint8_t)ERejectReason::AlreadyStarted)
     {
-        MessageBoxA(NULL, "이미 게임이 진행 중입니다.", "접속 거절", MB_OK);
+        MessageBoxW(NULL, L"이미 게임이 진행 중입니다. 시작 화면에서 다시 접속하세요.", L"접속 거절", MB_OK);
     }
     else
     {
-        MessageBoxA(NULL, "서버 접속이 거절되었습니다.", "접속 거절", MB_OK);
+        MessageBoxW(NULL, L"서버 접속이 거절되었습니다. 시작 화면에서 다시 접속하세요.", L"접속 거절", MB_OK);
     }
 }

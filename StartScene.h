@@ -34,6 +34,7 @@ public:
     void RenderDirect(ID3D12GraphicsCommandList* commandList) override;
 
     void OnNetEvent(const NetEvent& event) override;
+    void SetNetworkClient(CNetworkClient* client) override;
 
 private:
     void BuildStartText();
@@ -63,6 +64,7 @@ private:
     int clientWidth = 0;
     int clientHeight = 0;
 
+    CNetworkClient* networkClient = nullptr;
     CCamera* camera = nullptr;
     CBlockTextObject* startText = nullptr;
     CDirectMesh* sharedBlockMesh = nullptr;

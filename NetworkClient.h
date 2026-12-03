@@ -6,6 +6,7 @@
 #include <queue>
 #include <vector>
 #include <atomic>
+#include <string>
 
 struct NetEvent
 {
@@ -34,24 +35,31 @@ private:
 
     sockaddr_in m_serverUdpAddr = {};
     uint32_t m_inputSequence = 0;
+    uint8_t m_shieldPressCount = 0;
+    uint8_t m_lastSceneShieldCount = 0;
+    std::string m_serverIp;
 
     HANDLE m_tcpThread = NULL;
     HANDLE m_udpThread = NULL;
 
     bool m_wsaStarted = false;
     std::atomic<bool> m_stopRequested{ true };
+    std::atomic<bool> m_connectionLost{ false };
 
     CRITICAL_SECTION m_eventCs;
     CRITICAL_SECTION m_stateCs;
 
     std::queue<NetEvent> m_eventQueue;
     LatestStates m_latestStates = {};
+    bool m_acceptGameStates = false;
 
     uint32_t m_lastTick[3] = {};
     bool m_hasTick[3] = {};
 
     static DWORD WINAPI TcpRecvThread(LPVOID param);
     void TcpRecvLoop();
+    void MarkConnectionLost();
+    bool AcceptStateTick(int index, uint32_t tick);
 
     static DWORD WINAPI UdpRecvThread(LPVOID param);
     void UdpRecvLoop();
@@ -64,10 +72,14 @@ public:
     void PopEvents(std::vector<NetEvent>& events);
     void CopyLatestStates(LatestStates& states);
     void ClearLatestStates();
+    void BeginGameStates();
 
     bool Connect(const char* serverIp);
     bool StartReceive();
     void Disconnect();
+    bool HasConnectionLost() const;
+    bool CanReconnect() const;
+    bool Reconnect();
 
     bool SendReady();
 
