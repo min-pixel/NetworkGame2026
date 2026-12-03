@@ -271,6 +271,7 @@ void CGameServer::UdpRecvLoop()
                 slot.lastSequence = packet.sequence;
                 //if (packet.sequence % 30 == 0) printf("%d번 입력 순번 %u 앞뒤 %d 좌우 %d 카메라 %.1f\n", packet.playerId, packet.sequence, packet.moveForward, packet.moveRight, packet.cameraYaw);
             }
+            
         }
 
         LeaveCriticalSection(&m_inputLock);
@@ -380,6 +381,7 @@ void CGameServer::ClearInputs()
         m_inputs[i].input.moveForward = 0;
         m_inputs[i].input.moveRight = 0;
         m_inputs[i].input.fire = 0;
+        m_inputs[i].input.shieldPressCount = 0;
     }
 
     LeaveCriticalSection(&m_inputLock);
