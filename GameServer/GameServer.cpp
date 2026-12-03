@@ -186,6 +186,9 @@ void CGameServer::TcpCommLoop(SOCKET sock)
     }
 
     printf("%d번 끊김\n", playerId);
+
+    ReleaseSeat(playerId);
+
     closesocket(sock);
 }
 
@@ -424,9 +427,65 @@ void CGameServer::ResetLobby()
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         m_seats[i].ready = false;
+
+        if (m_seats[i].left)
+        {
+            m_seats[i].used = false;
+            m_seats[i].left = false;
+        }
     }
 
     m_inGame = false;
+
+    LeaveCriticalSection(&m_seatLock);
+}
+
+
+void CGameServer::ReleaseSeat(uint8_t playerId)
+{
+    EnterCriticalSection(&m_seatLock);
+
+    bool inGame = m_inGame;
+
+    if (inGame)
+    {
+        m_seats[playerId].left = true;
+    }
+    else
+    {
+        m_seats[playerId].used = false;
+        m_seats[playerId].ready = false;
+    }
+
+    EnterCriticalSection(&m_inputLock);
+    m_inputs[playerId] = InputSlot();
+    LeaveCriticalSection(&m_inputLock);
+
+    EnterCriticalSection(&m_seats[playerId].sendLock);
+    m_seats[playerId].sock = INVALID_SOCKET;
+    LeaveCriticalSection(&m_seats[playerId].sendLock);
+
+    LeaveCriticalSection(&m_seatLock);
+
+    if (!inGame)
+    {
+        SendLobbyStateToAll();
+
+        if (TryStartGame())
+        {
+            SetEvent(m_startEvent);
+        }
+    }
+}
+
+void CGameServer::GetLeftPlayers(bool outLeft[MAX_PLAYERS])
+{
+    EnterCriticalSection(&m_seatLock);
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        outLeft[i] = m_seats[i].left;
+    }
 
     LeaveCriticalSection(&m_seatLock);
 }

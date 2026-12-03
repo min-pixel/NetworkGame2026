@@ -121,7 +121,17 @@ void CGameLoop::UpdateWorld(const CS_Input inputs[MAX_PLAYERS], std::vector<SC_E
 {
     float deltaTime = 1.0f / TICK_RATE;
 
+    bool left[MAX_PLAYERS];
+    m_server->GetLeftPlayers(left);
 
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        if (left[i] && m_playerById[i] && !m_playerById[i]->IsGhost())
+        {
+            m_playerById[i]->SetGhost(true);
+            printf("%d번 나감, 유령으로 전환\n", i);
+        }
+    }
 
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
@@ -221,7 +231,8 @@ void CGameLoop::Run()
 
         if (!PrepareGame())
         {
-            return;
+            ReturnToLobby();
+            continue;
         }
 
         while (true)
@@ -251,6 +262,23 @@ void CGameLoop::RunTick()
 
     CS_Input inputs[MAX_PLAYERS];
     m_server->CopyInputs(inputs);
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        if (inputs[i].sequence != m_lastSequence[i])
+        {
+            m_lastSequence[i] = inputs[i].sequence;
+            m_staleTicks[i] = 0;
+            continue;
+        }
+
+        if (++m_staleTicks[i] >= TICK_RATE / 2)
+        {
+            inputs[i].moveForward = 0;
+            inputs[i].moveRight = 0;
+            inputs[i].fire = 0;
+        }
+    }
 
     std::vector<SC_Event> events;
     UpdateWorld(inputs, events);

@@ -52,5 +52,8 @@ private:
 
     uint32_t m_tick = 0;
 
+    uint32_t m_lastSequence[MAX_PLAYERS] = {};
+    int m_staleTicks[MAX_PLAYERS] = {};
+
 };
 

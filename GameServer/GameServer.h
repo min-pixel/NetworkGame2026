@@ -7,9 +7,13 @@ struct CClientSession
 {
     bool used = false;
     bool ready = false;
+    bool left = false;
     SOCKET sock = INVALID_SOCKET;
     HANDLE thread;
     CRITICAL_SECTION sendLock;
+
+
+
 };
 
 struct InputSlot
@@ -57,6 +61,9 @@ public:
     HANDLE GetStartEvent() const { return m_startEvent; }
 
     void ResetLobby();
+
+    void ReleaseSeat(uint8_t playerId);
+    void GetLeftPlayers(bool outLeft[MAX_PLAYERS]);
 
 private:
     SOCKET m_listenSock = INVALID_SOCKET;
