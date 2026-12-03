@@ -518,6 +518,7 @@ void CNetworkClient::BeginGameStates()
     m_acceptGameStates = true;
     LeaveCriticalSection(&m_stateCs);
 
+    m_shieldPressCount = 0;
     m_lastSceneShieldCount = 0;
 }
 
