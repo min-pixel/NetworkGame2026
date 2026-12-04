@@ -37,7 +37,7 @@ bool CGameLoop::PrepareGame()
     }
 
     static std::mt19937 randomGenerator(std::random_device{}());
-    int mapNumber = std::uniform_int_distribution<int>(1, 3)(randomGenerator);
+    int mapNumber = 1; /*std::uniform_int_distribution<int>(1, 3)(randomGenerator);*/
     EPlayerType playerType = (EPlayerType)std::uniform_int_distribution<int>(1, 2)(randomGenerator);
 
     int startOffset = std::uniform_int_distribution<int>(0, 3)(randomGenerator);
@@ -121,7 +121,17 @@ void CGameLoop::UpdateWorld(const CS_Input inputs[MAX_PLAYERS], std::vector<SC_E
 {
     float deltaTime = 1.0f / TICK_RATE;
 
+    bool left[MAX_PLAYERS];
+    m_server->GetLeftPlayers(left);
 
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        if (left[i] && m_playerById[i] && !m_playerById[i]->IsGhost())
+        {
+            m_playerById[i]->SetGhost(true);
+            printf("%d번 나감, 유령으로 전환\n", i);
+        }
+    }
 
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
@@ -213,28 +223,34 @@ PlayerInput CGameLoop::ToPlayerInput(const CS_Input& input)
 
 void CGameLoop::Run()
 {
-    while (!m_server->TryStartGame())
-    {
-        Sleep(1000);
-    }
-
-    if (!PrepareGame())
-    {
-        return;
-    }
 
     while (true)
     {
-        WaitNextTick();
-         RunTick();
 
-        uint8_t winnerId = INVALID_PLAYER_ID;
+        WaitForSingleObject(m_server->GetStartEvent(), INFINITE);
 
-        if (IsGameOver(winnerId))
+        if (!PrepareGame())
         {
-            SendResult(winnerId);
-            break;
+            ReturnToLobby();
+            continue;
         }
+
+        while (true)
+        {
+            WaitNextTick();
+            RunTick();
+
+            uint8_t winnerId = INVALID_PLAYER_ID;
+
+            if (IsGameOver(winnerId))
+            {
+                SendResult(winnerId);
+                break;
+            }
+        }
+
+        ReturnToLobby();
+
     }
 }
 
@@ -246,6 +262,23 @@ void CGameLoop::RunTick()
 
     CS_Input inputs[MAX_PLAYERS];
     m_server->CopyInputs(inputs);
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        if (inputs[i].sequence != m_lastSequence[i])
+        {
+            m_lastSequence[i] = inputs[i].sequence;
+            m_staleTicks[i] = 0;
+            continue;
+        }
+
+        if (++m_staleTicks[i] >= TICK_RATE / 2)
+        {
+            inputs[i].moveForward = 0;
+            inputs[i].moveRight = 0;
+            inputs[i].fire = 0;
+        }
+    }
 
     std::vector<SC_Event> events;
     UpdateWorld(inputs, events);
@@ -449,4 +482,23 @@ void CGameLoop::SendResult(uint8_t winnerId)
     m_server->SendToAll((const char*)&packet, sizeof(packet));
 
     printf("게임 결과 전송 (승자 %d)\n", winnerId);
+}
+
+
+void CGameLoop::ReturnToLobby()
+{
+    m_world.Clear();
+
+    delete m_map;
+    m_map = nullptr;
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        m_playerById[i] = nullptr;
+    }
+
+    m_server->ResetLobby();
+    m_server->SendLobbyStateToAll();
+
+    printf("로비 복귀\n");
 }
