@@ -206,4 +206,10 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="CopyClientRuntimeAssets" AfterTargets="Build">
+    <ItemGroup>
+      <ClientRuntimeAsset Include="$(ProjectDir)Shaders.hlsl;$(ProjectDir)HeightMap.raw;$(ProjectDir)HeightMap2.raw;$(ProjectDir)HeightMap3.raw" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ClientRuntimeAsset)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

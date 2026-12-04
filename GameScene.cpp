@@ -242,6 +242,7 @@ void CGameScene::BuildObjects(int width, int height)
     CreateLocalPlayer();
 
     gameWorld.SpawnEnemies(gameMap);
+    enemyDeathHandled.assign(gameWorld.GetEnemies().size(), false);
 
     const int bulletCount = 64;
 
@@ -260,9 +261,17 @@ void CGameScene::ReleaseObjects()
 
     gameWorld.Clear();
     m_playerById.fill(nullptr);
+    playerDeathHandled.fill(false);
+    enemyDeathHandled.clear();
     hasPlayerStateTick = false;
     hasEnemyStateTick = false;
     hasBulletStateTick = false;
+    requestedScene = ESceneType::None;
+    isLButtonDown = false;
+    isMouseCaptured = false;
+    ignoreMouseMove = false;
+    thirdPersonCameraYaw = 0.0f;
+    thirdPersonCameraPitch = 20.0f;
     shieldPressCount = 0;
     currentPlayerInput = {};
     pendingShieldTogglePressed = false;
@@ -392,19 +401,26 @@ void CGameScene::OnNetEvent(const NetEvent& event)
         {
             return;
         }
+        if (playerDeathHandled[death.subjectId])
+        {
+            return;
+        }
         CPlayer* player = m_playerById[death.subjectId];
         player->SetHealth(0);
         player->SetGhost(true);
         UpdateShieldVisual(player);
+        playerDeathHandled[death.subjectId] = true;
         break;
     }
     case EEventType::EnemyDied:
     {
         auto& enemies = gameWorld.GetEnemies();
-        if (death.subjectId >= enemies.size() || !enemies[death.subjectId])
+        if (death.subjectId >= enemies.size() || !enemies[death.subjectId] ||
+            death.subjectId >= enemyDeathHandled.size() || enemyDeathHandled[death.subjectId])
         {
             return;
         }
+        enemyDeathHandled[death.subjectId] = true;
         // enemyIndex가 바뀌지 않도록 목록의 자리는 유지한다.
         enemies[death.subjectId]->SetActive(false);
         break;
@@ -653,6 +669,10 @@ bool CGameScene::OnProcessingKeyboardMessage(HWND hWnd, UINT message, WPARAM wPa
 
         if (wParam == VK_ESCAPE && !wasKeyDown)
         {
+            if (sessionConfig.gameMode == EGameMode::FreeForAll)
+            {
+                return true;
+            }
             EndMouseCapture(hWnd);
             requestedScene = ESceneType::MapSelect;
             return true;
@@ -1166,7 +1186,7 @@ void CGameScene::RenderDirect(ID3D12GraphicsCommandList* commandList)
 
     for (CPlayer* player : gameWorld.GetPlayers())
     {
-        if (player && (player == localPlayer || !player->IsGhost()) && IsVisible(player, worldFrustum))
+        if (player && !player->IsGhost() && IsVisible(player, worldFrustum))
         {
             player->RenderDirect(commandList);
         }
@@ -1197,6 +1217,21 @@ void CGameScene::RenderDirect(ID3D12GraphicsCommandList* commandList)
         {
             block.object->RenderDirect(commandList);
         }
+    }
+}
+
+void CGameScene::RenderGhostDirect(ID3D12GraphicsCommandList* commandList)
+{
+    if (!commandList || !camera || !localPlayer)
+    {
+        return;
+    }
+
+    if (localPlayer->IsGhost() &&
+        IsVisible(localPlayer, camera->GetWorldFrustum()))
+    {
+        UpdateCameraShaderVariables(commandList);
+        localPlayer->RenderDirect(commandList);
     }
 }
 

@@ -8,6 +8,8 @@
 
 #define MAX_LOADSTRING 100
 
+constexpr char SERVER_IP[] = "127.0.0.1";
+
 HINSTANCE hInst;
 WCHAR szTitle[MAX_LOADSTRING];
 WCHAR szWindowClass[MAX_LOADSTRING];
@@ -47,7 +49,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
         return FALSE;
     }
 
-    if (networkClient.Connect("127.0.0.1"))
+    if (networkClient.Connect(SERVER_IP))
     {
         OutputDebugStringA("[CLIENT] Connect success\n");
 
@@ -57,12 +59,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
         }
         else
         {
-            MessageBoxA(NULL, "StartReceive 실패", "Network Test", MB_OK);
+            MessageBoxW(NULL, L"수신 준비에 실패했습니다. 시작 화면에서 다시 접속하세요.", L"접속 실패", MB_OK);
         }
     }
     else
     {
-        MessageBoxA(NULL, "Connect 실패", "Network Test", MB_OK);
+        MessageBoxW(NULL, L"서버에 연결할 수 없습니다. 시작 화면에서 다시 접속하세요.", L"접속 실패", MB_OK);
     }
     HACCEL hAccelTable = LoadAccelerators(hInstance, MAKEINTRESOURCE(IDC_DIRECTPROJECT2026V1));
 
@@ -86,6 +88,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
             gGameFramework.FrameAdvance();
         }
     }
+    networkClient.Disconnect();
     gGameFramework.OnDestroy();
     gGameFramework.SetNetworkClient(nullptr);
 

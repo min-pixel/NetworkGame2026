@@ -161,6 +161,12 @@ void CGameFramework::OnDestroy()
         pipelineState = nullptr;
     }
 
+    if (ghostPipelineState)
+    {
+        ghostPipelineState->Release();
+        ghostPipelineState = nullptr;
+    }
+
     if (rootSignature)
     {
         rootSignature->Release();
@@ -226,6 +232,28 @@ void CGameFramework::ProcessInput()
     }
 }
 
+void CGameFramework::ResetNetworkSession()
+{
+    m_networkClient->Disconnect();
+    m_lobbyState = {};
+    m_hasLobbyState = false;
+    m_gameStart = {};
+    m_hasGameStart = false;
+    m_gameResult = {};
+    m_hasGameResult = false;
+    m_inputSendElapsed = 0.0f;
+    ZeroMemory(keyBuffer, sizeof(keyBuffer));
+
+    if (currentSceneType != ESceneType::Start)
+    {
+        ChangeScene(ESceneType::Start, true);
+    }
+    else if (scene)
+    {
+        scene->ClearRequestedScene();
+    }
+}
+
 void CGameFramework::ProcessNetEvents()
 {
     if (m_networkClient == nullptr || scene == nullptr)
@@ -233,94 +261,148 @@ void CGameFramework::ProcessNetEvents()
         return;
     }
 
+    const bool connectionLost = m_networkClient->HasConnectionLost();
     std::vector<NetEvent> events;
     m_networkClient->PopEvents(events);
-    ESceneType nextGameScene = ESceneType::None;
-    ESceneType nextResultScene = ESceneType::None;
 
-    for (int i = 0; i < (int)events.size(); i++)
+    for (const NetEvent& event : events)
     {
-        if (events[i].type == EPacketType::SC_ConnectResult)
+        if (event.type == EPacketType::SC_ConnectResult)
         {
-            if (events[i].connectResult.accepted == 1)
+            if (currentSceneType != ESceneType::Start ||
+                m_networkClient->GetMyPlayerId() != INVALID_PLAYER_ID)
             {
-                m_networkClient->SetMyPlayerId(events[i].connectResult.playerId);
+                continue;
+            }
+
+            if (event.connectResult.accepted == 1 &&
+                event.connectResult.playerId < MAX_PLAYERS)
+            {
+                m_networkClient->SetMyPlayerId(event.connectResult.playerId);
                 char message[128];
                 sprintf_s(message, "[CLIENT] ACCEPTED: PlayerId=%u\n",
                     (unsigned)m_networkClient->GetMyPlayerId());
-
                 OutputDebugStringA(message);
+                scene->OnNetEvent(event);
+                CheckSceneChange();
             }
             else
             {
                 OutputDebugStringA("[CLIENT] REJECTED\n");
-            }
-        }
-
-        if (events[i].type == EPacketType::SC_LobbyState)
-        {
-            if (events[i].lobbyState.playerCount <= MAX_PLAYERS)
-            {
-                m_lobbyState = events[i].lobbyState;
-                m_hasLobbyState = true;
-
-                if (currentSceneType == ESceneType::MapSelect)
+                ResetNetworkSession();
+                if (event.connectResult.accepted == 1)
                 {
-                    scene->OnNetEvent(events[i]);
+                    MessageBoxW(windowHandle, L"잘못된 플레이어 번호입니다.", L"접속 오류", MB_OK);
                 }
+                else
+                {
+                    scene->OnNetEvent(event);
+                }
+                return;
             }
-
             continue;
         }
 
-        if (events[i].type == EPacketType::SC_GameStart)
+        if (event.type == EPacketType::SC_LobbyState)
         {
-            if (!m_hasGameStart && !m_hasGameResult &&
-                (currentSceneType == ESceneType::Start ||
-                    currentSceneType == ESceneType::MapSelect) &&
-                events[i].gameStart.mapNumber >= 1 &&
-                events[i].gameStart.mapNumber <= 3 &&
-                events[i].gameStart.playerCount >= MIN_PLAYERS_TO_START &&
-                events[i].gameStart.playerCount <= MAX_PLAYERS)
+            if (m_hasGameStart || event.lobbyState.playerCount > MAX_PLAYERS)
             {
-                m_gameStart = events[i].gameStart;
-                m_hasGameStart = true;
-                m_lobbyState = {};
-                m_hasLobbyState = false;
-                m_inputSendElapsed = 0.0f;
-                m_networkClient->ClearLatestStates();
-
-                m_gameResult = {};
-                m_hasGameResult = false;
-
-                if (m_gameStart.mapNumber == 1)
-                {
-                    nextGameScene = ESceneType::GameMap1;
-                }
-                else if (m_gameStart.mapNumber == 2)
-                {
-                    nextGameScene = ESceneType::GameMap2;
-                }
-                else if (m_gameStart.mapNumber == 3)
-                {
-                    nextGameScene = ESceneType::GameMap3;
-                }
+                continue;
             }
+
+            bool valid = true;
+            bool seen[MAX_PLAYERS] = {};
+            for (int i = 0; i < event.lobbyState.playerCount; ++i)
+            {
+                const LobbyPlayerInfo& player = event.lobbyState.players[i];
+                if (player.playerId >= MAX_PLAYERS || seen[player.playerId] || player.ready > 1)
+                {
+                    valid = false;
+                    break;
+                }
+                seen[player.playerId] = true;
+            }
+
+            if (!valid)
+            {
+                continue;
+            }
+
+            m_lobbyState = event.lobbyState;
+            m_hasLobbyState = true;
+            char message[128];
+            sprintf_s(message, "[CLIENT] SC_LobbyState: count=%u\n", (unsigned)m_lobbyState.playerCount);
+            OutputDebugStringA(message);
+            if (currentSceneType == ESceneType::MapSelect)
+            {
+                scene->OnNetEvent(event);
+            }
+            continue;
         }
-        
-        if (events[i].type == EPacketType::SC_GameResult)
+
+        if (event.type == EPacketType::SC_GameStart)
+        {
+            const SC_GameStart& start = event.gameStart;
+            if (m_hasGameStart || m_hasGameResult ||
+                currentSceneType != ESceneType::MapSelect ||
+                m_networkClient->GetMyPlayerId() >= MAX_PLAYERS ||
+                start.mapNumber < 1 || start.mapNumber > 3 ||
+                start.playerCount < MIN_PLAYERS_TO_START || start.playerCount > MAX_PLAYERS)
+            {
+                continue;
+            }
+
+            bool valid = true;
+            bool seen[MAX_PLAYERS] = {};
+            for (int i = 0; i < start.playerCount; ++i)
+            {
+                const PlayerStartInfo& player = start.players[i];
+                if (player.playerId >= MAX_PLAYERS || seen[player.playerId] ||
+                    (player.playerType != (uint8_t)EPlayerType::Helicopter &&
+                        player.playerType != (uint8_t)EPlayerType::Tank) ||
+                    !std::isfinite(player.x) || !std::isfinite(player.y) || !std::isfinite(player.z))
+                {
+                    valid = false;
+                    break;
+                }
+                seen[player.playerId] = true;
+            }
+
+            if (!valid || !seen[m_networkClient->GetMyPlayerId()])
+            {
+                continue;
+            }
+
+            m_gameStart = start;
+            m_hasGameStart = true;
+            m_gameResult = {};
+            m_hasGameResult = false;
+            m_lobbyState = {};
+            m_hasLobbyState = false;
+            m_inputSendElapsed = 0.0f;
+            ZeroMemory(keyBuffer, sizeof(keyBuffer));
+            m_networkClient->BeginGameStates();
+
+            char message[128];
+            sprintf_s(message, "[CLIENT] SC_GameStart: map=%u, count=%u\n",
+                (unsigned)start.mapNumber, (unsigned)start.playerCount);
+            OutputDebugStringA(message);
+            ChangeScene(ESceneType::GameMap1, true);
+            continue;
+        }
+
+        if (event.type == EPacketType::SC_GameResult)
         {
             if (!m_hasGameStart || m_hasGameResult)
             {
                 continue;
             }
 
-            uint8_t winnerId = events[i].gameResult.winnerPlayerId;
+            uint8_t winnerId = event.gameResult.winnerPlayerId;
             bool validWinner = (winnerId == INVALID_PLAYER_ID);
-
-            for (int j = 0; j < m_gameStart.playerCount; ++j)
+            for (int i = 0; i < m_gameStart.playerCount; ++i)
             {
-                if (m_gameStart.players[j].playerId == winnerId)
+                if (m_gameStart.players[i].playerId == winnerId)
                 {
                     validWinner = true;
                     break;
@@ -332,7 +414,7 @@ void CGameFramework::ProcessNetEvents()
                 continue;
             }
 
-            m_gameResult = events[i].gameResult;
+            m_gameResult = event.gameResult;
             m_hasGameResult = true;
             m_hasGameStart = false;
             m_inputSendElapsed = 0.0f;
@@ -341,26 +423,28 @@ void CGameFramework::ProcessNetEvents()
             bool victory = winnerId != INVALID_PLAYER_ID &&
                 winnerId == m_networkClient->GetMyPlayerId();
 
-            nextResultScene = victory ? ESceneType::End : ESceneType::Defeat;
-
             char message[128];
-            sprintf_s(message, "[CLIENT] GAME RESULT: winner=%u\n",
-                (unsigned)winnerId);
-
+            sprintf_s(message, "[CLIENT] GAME RESULT: winner=%u\n", (unsigned)winnerId);
             OutputDebugStringA(message);
+            ChangeScene(victory ? ESceneType::End : ESceneType::Defeat, true);
+            continue;
         }
 
-
-        scene->OnNetEvent(events[i]);
+        if (event.type == EPacketType::SC_Event && m_hasGameStart && !m_hasGameResult)
+        {
+            char message[128];
+            sprintf_s(message, "[CLIENT] SC_Event: type=%u, subjectId=%u\n",
+                (unsigned)event.gameEvent.eventType, (unsigned)event.gameEvent.subjectId);
+            OutputDebugStringA(message);
+            scene->OnNetEvent(event);
+        }
     }
 
-    if (nextResultScene != ESceneType::None)
+    if (connectionLost)
     {
-        ChangeScene(nextResultScene, true);
-    }
-    else if (nextGameScene != ESceneType::None)
-    {
-        ChangeScene(nextGameScene, true);
+        ResetNetworkSession();
+        MessageBoxW(windowHandle, L"서버와의 연결이 끊겼습니다. 시작 화면에서 다시 접속할 수 있습니다.",
+            L"연결 종료", MB_OK);
     }
 }
 
@@ -452,6 +536,25 @@ void CGameFramework::FrameAdvance()
     if (scene)
     {
         scene->RenderDirect(commandList);
+
+        if (currentSceneType == ESceneType::GameMap1 ||
+            currentSceneType == ESceneType::GameMap2 ||
+            currentSceneType == ESceneType::GameMap3)
+        {
+            if (ghostPipelineState)
+            {
+                const float blendFactor[4] = {
+                    0.5f, 0.5f, 0.5f, 0.5f
+                };
+
+                commandList->SetPipelineState(ghostPipelineState);
+                commandList->OMSetBlendFactor(blendFactor);
+            }
+
+            static_cast<CGameScene*>(scene)->RenderGhostDirect(commandList);
+
+            commandList->SetPipelineState(pipelineState);
+        }
     }
 
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -1123,6 +1226,25 @@ bool CGameFramework::CreatePipelineState()
 
     HRESULT result = device->CreateGraphicsPipelineState(&pipelineStateDesc, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&pipelineState));
 
+    if (SUCCEEDED(result))
+    {
+        pipelineStateDesc.BlendState.RenderTarget[0].BlendEnable = TRUE;
+        pipelineStateDesc.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_BLEND_FACTOR;
+        pipelineStateDesc.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_INV_BLEND_FACTOR;
+
+        pipelineStateDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+
+        HRESULT ghostResult = device->CreateGraphicsPipelineState(
+            &pipelineStateDesc,
+            __uuidof(ID3D12PipelineState),
+            reinterpret_cast<void**>(&ghostPipelineState));
+
+        if (FAILED(ghostResult))
+        {
+            OutputDebugStringA("[ERROR] Ghost pipeline creation failed\n");
+        }
+    }
+
     vertexShaderBlob->Release();
     vertexShaderBlob = nullptr;
 
@@ -1237,6 +1359,7 @@ void CGameFramework::ChangeScene(ESceneType nextScene, bool buildDirectResources
         for (int i = 0; i < config.playerCount; i++)
         {
             config.playerIds[i] = m_gameStart.players[i].playerId;
+            config.playerTypes[i] = (EPlayerType)m_gameStart.players[i].playerType;
 
             config.playerStartPositions[i] = DirectX::XMFLOAT3(
                 m_gameStart.players[i].x,
@@ -1357,6 +1480,12 @@ void CGameFramework::CheckSceneChange()
         return;
     }
 
+    if (currentSceneType == ESceneType::Start && requested == ESceneType::MapSelect &&
+        (m_networkClient == nullptr || m_networkClient->GetMyPlayerId() >= MAX_PLAYERS))
+    {
+        return;
+    }
+
     if ((currentSceneType == ESceneType::End ||
         currentSceneType == ESceneType::Defeat) &&
         requested == ESceneType::MapSelect)
@@ -1366,6 +1495,7 @@ void CGameFramework::CheckSceneChange()
         m_gameStart = {};
         m_hasGameStart = false;
         m_inputSendElapsed = 0.0f;
+        ZeroMemory(keyBuffer, sizeof(keyBuffer));
     }
 
     ChangeScene(requested, true);
