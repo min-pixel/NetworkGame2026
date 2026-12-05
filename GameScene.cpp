@@ -1166,7 +1166,7 @@ void CGameScene::RenderDirect(ID3D12GraphicsCommandList* commandList)
 
     for (CPlayer* player : gameWorld.GetPlayers())
     {
-        if (player && (player == localPlayer || !player->IsGhost()) && IsVisible(player, worldFrustum))
+        if (player && !player->IsGhost() && IsVisible(player, worldFrustum))
         {
             player->RenderDirect(commandList);
         }
@@ -1197,6 +1197,21 @@ void CGameScene::RenderDirect(ID3D12GraphicsCommandList* commandList)
         {
             block.object->RenderDirect(commandList);
         }
+    }
+}
+
+void CGameScene::RenderGhostDirect(ID3D12GraphicsCommandList* commandList)
+{
+    if (!commandList || !camera || !localPlayer)
+    {
+        return;
+    }
+
+    if (localPlayer->IsGhost() &&
+        IsVisible(localPlayer, camera->GetWorldFrustum()))
+    {
+        UpdateCameraShaderVariables(commandList);
+        localPlayer->RenderDirect(commandList);
     }
 }
 

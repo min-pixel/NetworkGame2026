@@ -124,6 +124,7 @@ private:
     bool CreateRootSignature();
 
     ID3D12PipelineState* pipelineState = nullptr;
+    ID3D12PipelineState* ghostPipelineState = nullptr;
     bool CreatePipelineState();
 
     D3D12_SHADER_BYTECODE CompileShaderFromFile(const WCHAR* fileName, LPCSTR shaderName, LPCSTR shaderProfile, ID3DBlob** shaderBlob);

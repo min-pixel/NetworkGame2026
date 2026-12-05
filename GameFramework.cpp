@@ -161,6 +161,12 @@ void CGameFramework::OnDestroy()
         pipelineState = nullptr;
     }
 
+    if (ghostPipelineState)
+    {
+        ghostPipelineState->Release();
+        ghostPipelineState = nullptr;
+    }
+
     if (rootSignature)
     {
         rootSignature->Release();
@@ -530,6 +536,25 @@ void CGameFramework::FrameAdvance()
     if (scene)
     {
         scene->RenderDirect(commandList);
+
+        if (currentSceneType == ESceneType::GameMap1 ||
+            currentSceneType == ESceneType::GameMap2 ||
+            currentSceneType == ESceneType::GameMap3)
+        {
+            if (ghostPipelineState)
+            {
+                const float blendFactor[4] = {
+                    0.5f, 0.5f, 0.5f, 0.5f
+                };
+
+                commandList->SetPipelineState(ghostPipelineState);
+                commandList->OMSetBlendFactor(blendFactor);
+            }
+
+            static_cast<CGameScene*>(scene)->RenderGhostDirect(commandList);
+
+            commandList->SetPipelineState(pipelineState);
+        }
     }
 
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -1200,6 +1225,25 @@ bool CGameFramework::CreatePipelineState()
     pipelineStateDesc.SampleDesc.Quality = 0;
 
     HRESULT result = device->CreateGraphicsPipelineState(&pipelineStateDesc, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&pipelineState));
+
+    if (SUCCEEDED(result))
+    {
+        pipelineStateDesc.BlendState.RenderTarget[0].BlendEnable = TRUE;
+        pipelineStateDesc.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_BLEND_FACTOR;
+        pipelineStateDesc.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_INV_BLEND_FACTOR;
+
+        pipelineStateDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+
+        HRESULT ghostResult = device->CreateGraphicsPipelineState(
+            &pipelineStateDesc,
+            __uuidof(ID3D12PipelineState),
+            reinterpret_cast<void**>(&ghostPipelineState));
+
+        if (FAILED(ghostResult))
+        {
+            OutputDebugStringA("[ERROR] Ghost pipeline creation failed\n");
+        }
+    }
 
     vertexShaderBlob->Release();
     vertexShaderBlob = nullptr;
