@@ -34,7 +34,7 @@ private:
     SOCKET m_udpSock = INVALID_SOCKET;
 
     sockaddr_in m_serverUdpAddr = {};
-    uint32_t m_inputSequence = 0;
+    uint32_t m_inputSequence = 1;  
     uint8_t m_shieldPressCount = 0;
     uint8_t m_lastSceneShieldCount = 0;
     std::string m_serverIp;
