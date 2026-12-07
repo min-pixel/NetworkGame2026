@@ -720,6 +720,7 @@ void CGameWorld::CheckBulletHits(std::vector<CEnemy*>& outDeadEnemies)
                 }
 
                 int damage = 0;
+               
 
                 if (enemy->GetEnemyType() == EEnemyType::Humanoid)
                 {
@@ -738,6 +739,7 @@ void CGameWorld::CheckBulletHits(std::vector<CEnemy*>& outDeadEnemies)
                             {
                                 hit = true;
                                 damage = partDamage;
+
                             }
                         };
 
@@ -765,6 +767,8 @@ void CGameWorld::CheckBulletHits(std::vector<CEnemy*>& outDeadEnemies)
                 }
 
                 enemy->ApplyDamage(damage);
+
+                printf("적 피격 (공격: 플레이어 %d번): 피해 %d, 남은 체력 %d\n", bullet->GetOwnerPlayerId(), damage, enemy->GetHealth());
 
                 bullet->SetActive(false);
 
@@ -810,6 +814,19 @@ void CGameWorld::CheckBulletHits(std::vector<CEnemy*>& outDeadEnemies)
             if (!IsShieldBlocking(player))
             {
                 player->ApplyDamage(bullet->GetDamage());
+
+                if (firedByPlayer)
+                {
+                    printf("플레이어 %d번 피격 (공격: 플레이어 %d번): 피해 %d, 남은 체력 %d\n", player->playerId, bullet->GetOwnerPlayerId(), bullet->GetDamage(), player->GetHealth());
+                }
+                else
+                {
+                    printf("플레이어 %d번 피격 (공격: 적): 피해 %d, 남은 체력 %d\n", player->playerId, bullet->GetDamage(), player->GetHealth());
+                }
+            }
+            else
+            {
+                printf("플레이어 %d번 쉴드로 막음\n", player->playerId);
             }
 
             break;

@@ -7,9 +7,9 @@ CPlayer::CPlayer(float moveSpeed, float fireCooldown, int health)
     : forward(0.0f, 0.0f, 1.0f),
     right(1.0f, 0.0f, 0.0f),
     moveSpeed(moveSpeed),
-    fireCooldown(fireCooldown*0),
+    fireCooldown(fireCooldown),
     fireTimer(0.0f),
-    health(health+50)
+    health(health)
 {
     SetColor(XMFLOAT4(0.2f, 0.4f, 1.0f, 1.0f));
 }

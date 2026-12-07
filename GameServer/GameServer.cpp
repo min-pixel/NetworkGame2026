@@ -160,6 +160,7 @@ void CGameServer::TcpCommLoop(SOCKET sock)
 
     if (playerId == INVALID_PLAYER_ID)
     {
+        printf("접속 거절 (%s)\n", reason == ERejectReason::AlreadyStarted ? "게임 중" : "자리 없음");
         return;
     }
 
@@ -250,7 +251,7 @@ void CGameServer::UdpRecvLoop()
 
         //printf("%d번 입력 순번 %u 앞뒤 %d 좌우 %d 카메라 %.1f 발사 %d 쉴드 %d\n", packet.playerId, packet.sequence, packet.moveForward, packet.moveRight, packet.cameraYaw, packet.fire, packet.shieldPressCount);
 
-
+        
         EnterCriticalSection(&m_inputLock);
 
         InputSlot& slot = m_inputs[packet.playerId];

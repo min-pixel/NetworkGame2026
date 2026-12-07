@@ -201,12 +201,12 @@ void CGameLoop::UpdateWorld(const CS_Input inputs[MAX_PLAYERS], std::vector<SC_E
         }
     }
 
-    for (const SC_Event& event : outEvents) printf("틱 %u: %s %d번 사망\n", m_tick, event.eventType == (uint8_t)EEventType::PlayerDied ? "플레이어" : "적", event.subjectId);
+    //for (const SC_Event& event : outEvents) printf("틱 %u: %s %d번 사망\n", m_tick, event.eventType == (uint8_t)EEventType::PlayerDied ? "플레이어" : "적", event.subjectId);
 
 
 
 
-    if (!deadEnemies.empty()) printf("틱 %u: 적 %d마리 사망\n", m_tick, (int)deadEnemies.size());
+    //if (!deadEnemies.empty()) printf("틱 %u: 적 %d마리 사망\n", m_tick, (int)deadEnemies.size());
 
 }
 
@@ -309,7 +309,7 @@ void CGameLoop::SendStates()
     SOCKET udpSock = m_server->GetUdpSocket();
 
     //if (m_tick % TICK_RATE == 0) printf("틱 %u: 적 %d마리, %d바이트\n", m_tick, enemyStates.count, enemyBytes);
-    if (m_tick % TICK_RATE == 0) printf("틱 %u: 적 %d마리 %d바이트, 총알 %d발 %d바이트\n", m_tick, enemyStates.count, enemyBytes, bulletStates.count, bulletBytes);
+    //if (m_tick % TICK_RATE == 0) printf("틱 %u: 적 %d마리 %d바이트, 총알 %d발 %d바이트\n", m_tick, enemyStates.count, enemyBytes, bulletStates.count, bulletBytes);
 
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
