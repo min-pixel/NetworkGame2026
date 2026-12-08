@@ -37,6 +37,10 @@ public:
     bool IsGameOver(uint8_t& outWinnerId);
 
     void SendResult(uint8_t winnerId);
+
+    void ReturnToLobby();
+
+
 private:
     CGameServer* m_server;
     CTerrainGameMap* m_map = nullptr;
@@ -47,6 +51,9 @@ private:
     uint8_t m_lastShieldCount[MAX_PLAYERS] = {};
 
     uint32_t m_tick = 0;
+
+    uint32_t m_lastSequence[MAX_PLAYERS] = {};
+    int m_staleTicks[MAX_PLAYERS] = {};
 
 };
 

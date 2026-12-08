@@ -64,6 +64,7 @@ public:
     void ReleaseDirectUploadBuffers()override;
 
     void RenderDirect(ID3D12GraphicsCommandList* commandList)override;
+    void RenderGhostDirect(ID3D12GraphicsCommandList* commandList);
 
 private:
 

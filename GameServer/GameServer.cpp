@@ -20,6 +20,8 @@ CGameServer::~CGameServer()
 
     DeleteCriticalSection(&m_seatLock);
     DeleteCriticalSection(&m_inputLock);
+    CloseHandle(m_startEvent);
+
 }
 
 bool CGameServer::Start()
@@ -27,10 +29,14 @@ bool CGameServer::Start()
     InitializeCriticalSection(&m_seatLock);
     InitializeCriticalSection(&m_inputLock);
 
+   
+
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         InitializeCriticalSection(&m_seats[i].sendLock);
     }
+
+    m_startEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
 
     WSADATA wsaData;
 
@@ -171,10 +177,18 @@ void CGameServer::TcpCommLoop(SOCKET sock)
             SetReady(playerId);
             printf("%d번 준비\n", playerId);
             SendLobbyStateToAll();
+
+            if (TryStartGame())
+            {
+                SetEvent(m_startEvent);
+            }
         }
     }
 
     printf("%d번 끊김\n", playerId);
+
+    ReleaseSeat(playerId);
+
     closesocket(sock);
 }
 
@@ -257,6 +271,7 @@ void CGameServer::UdpRecvLoop()
                 slot.lastSequence = packet.sequence;
                 //if (packet.sequence % 30 == 0) printf("%d번 입력 순번 %u 앞뒤 %d 좌우 %d 카메라 %.1f\n", packet.playerId, packet.sequence, packet.moveForward, packet.moveRight, packet.cameraYaw);
             }
+            
         }
 
         LeaveCriticalSection(&m_inputLock);
@@ -366,6 +381,7 @@ void CGameServer::ClearInputs()
         m_inputs[i].input.moveForward = 0;
         m_inputs[i].input.moveRight = 0;
         m_inputs[i].input.fire = 0;
+        m_inputs[i].input.shieldPressCount = 0;
     }
 
     LeaveCriticalSection(&m_inputLock);
@@ -404,4 +420,74 @@ void CGameServer::SendLobbyStateToAll()
     LeaveCriticalSection(&m_seatLock);
 
     SendToAll((const char*)&packet, sizeof(packet));
+}
+
+void CGameServer::ResetLobby()
+{
+    EnterCriticalSection(&m_seatLock);
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        m_seats[i].ready = false;
+
+        if (m_seats[i].left)
+        {
+            m_seats[i].used = false;
+            m_seats[i].left = false;
+        }
+    }
+
+    m_inGame = false;
+
+    LeaveCriticalSection(&m_seatLock);
+}
+
+
+void CGameServer::ReleaseSeat(uint8_t playerId)
+{
+    EnterCriticalSection(&m_seatLock);
+
+    bool inGame = m_inGame;
+
+    if (inGame)
+    {
+        m_seats[playerId].left = true;
+    }
+    else
+    {
+        m_seats[playerId].used = false;
+        m_seats[playerId].ready = false;
+    }
+
+    EnterCriticalSection(&m_inputLock);
+    m_inputs[playerId] = InputSlot();
+    LeaveCriticalSection(&m_inputLock);
+
+    EnterCriticalSection(&m_seats[playerId].sendLock);
+    m_seats[playerId].sock = INVALID_SOCKET;
+    LeaveCriticalSection(&m_seats[playerId].sendLock);
+
+    LeaveCriticalSection(&m_seatLock);
+
+    if (!inGame)
+    {
+        SendLobbyStateToAll();
+
+        if (TryStartGame())
+        {
+            SetEvent(m_startEvent);
+        }
+    }
+}
+
+void CGameServer::GetLeftPlayers(bool outLeft[MAX_PLAYERS])
+{
+    EnterCriticalSection(&m_seatLock);
+
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        outLeft[i] = m_seats[i].left;
+    }
+
+    LeaveCriticalSection(&m_seatLock);
 }
